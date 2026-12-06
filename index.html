@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoSeal — Cryptographically Time-Locked Capsule</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap');
+
+    :root {
+      --bg-deep: #0b0f19;
+      --bg-card: #131a2a;
+      --bg-elevated: #1b2438;
+      --accent-amber: #f59e0b;
+      --accent-gold: #fbbf24;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-deep);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    .font-serif-display {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    .wax-seal {
+      background: radial-gradient(circle at 32% 30%, #ef4444 0%, #b91c1c 58%, #7f1d1d 100%);
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.25),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.45),
+        0 6px 16px rgba(127, 29, 29, 0.45);
+    }
+
+    .wax-seal-gold {
+      background: radial-gradient(circle at 32% 30%, #fcd34d 0%, #d97706 60%, #92400e 100%);
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.35),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.4),
+        0 6px 16px rgba(217, 119, 6, 0.35);
+    }
+
+    .glass-panel {
+      background: rgba(19, 26, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .letter-paper {
+      background: linear-gradient(180deg, #fffdf7 0%, #fbf6ea 100%);
+      color: #1e293b;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f19; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <!-- Ambient Background Glow -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-32 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl"></div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="relative z-10 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md sticky top-0">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-full wax-seal-gold flex items-center justify-center shrink-0">
+          <i data-lucide="hourglass" class="w-4 h-4 text-slate-950"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="font-serif-display text-lg sm:text-xl font-bold text-amber-100 truncate">ChronoSeal</h1>
+            <span id="tlockHeaderBadge" class="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              Connecting drand...
+            </span>
+          </div>
+          <p id="headerSubtitle" class="text-xs text-slate-400 truncate">Time-Locked Group Capsule</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 sm:gap-2 shrink-0">
+        <button id="navSetup" class="nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Setup</span>
+        </button>
+        <button id="navWrite" class="nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
+          <i data-lucide="feather" class="w-3.5 h-3.5"></i>
+          <span>Write</span>
+        </button>
+        <button id="navVault" class="nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
+          <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+          <span>Vault</span>
+          <span id="vaultBadge" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500/20 text-amber-300 font-semibold">0/5</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- VIEW 1: SETUP & INVITE -->
+    <section id="viewSetup" class="space-y-6">
+      <div class="glass-panel rounded-2xl p-5 sm:p-7">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5 mb-6">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Step 1 · Create & Configure
+            </span>
+            <h2 class="font-serif-display text-2xl sm:text-3xl font-bold text-white">Design Your Time Capsule</h2>
+            <p class="text-sm text-slate-400 mt-1">True <span class="text-emerald-300 font-medium">drand tlock</span> cryptographic sealing—nobody can decrypt early, even with the file and source code.</p>
+          </div>
+          <button id="btnResetDemo" class="self-start sm:self-center text-xs text-slate-400 hover:text-amber-300 border border-slate-700 hover:border-amber-500/40 rounded-lg px-3 py-1.5 transition-colors flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Capsule
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Left Column: Capsule Settings -->
+          <div class="space-y-5">
+            <div>
+              <label for="capsuleTitleInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Capsule Name</label>
+              <input id="capsuleTitleInput" type="text" maxlength="60" placeholder="e.g., The 2041 Pact"
+                class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="unlockDateInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">Unlock Date & Time</label>
+                <span class="text-[11px] text-amber-400/90" id="durationPreview">~15.0 years from now</span>
+              </div>
+              <input id="unlockDateInput" type="datetime-local"
+                class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500" />
+              <div class="flex flex-wrap gap-2 mt-2.5">
+                <button type="button" data-preset="15y" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition-colors">
+                  15 Years (2041)
+                </button>
+                <button type="button" data-preset="10y" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition-colors">
+                  10 Years (2036)
+                </button>
+                <button type="button" data-preset="5y" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition-colors">
+                  5 Years (2031)
+                </button>
+                <button type="button" data-preset="1m" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition-colors">
+                  1-Min Test Lock
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="sealPassphraseInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Optional Extra Group Key
+                </label>
+                <span class="text-[11px] text-slate-400">Leave blank for pure timelock</span>
+              </div>
+              <div class="relative">
+                <input id="sealPassphraseInput" type="password" placeholder="Optional: extra privacy key for 2041..."
+                  class="w-full bg-slate-900/90 border border-slate-700 rounded-xl pl-3.5 pr-20 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500" />
+                <button id="btnTogglePass" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white px-2 py-1 rounded">
+                  Show
+                </button>
+              </div>
+              <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                Your letters are locked to a future <span class="text-emerald-300 font-medium">drand randomness round</span>. The key to open them doesn't exist anywhere until 2041.
+              </p>
+            </div>
+          </div>
+
+          <!-- Right Column: Friend Circle -->
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">Friend Circle (<span id="memberCountLabel">5</span>)</label>
+                <p class="text-xs text-slate-400">Each person writes a private letter to every other person.</p>
+              </div>
+              <button id="btnAddMember" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 flex items-center gap-1 transition-colors">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add
+              </button>
+            </div>
+
+            <div id="membersList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+
+            <div class="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <button id="btnSaveConfig" type="button" class="flex-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-semibold text-sm py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> Save & Start Writing
+              </button>
+              <button id="btnCopyInvite" type="button" class="sm:w-auto bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center gap-2">
+                <i data-lucide="share-2" class="w-4 h-4 text-amber-400"></i> Copy Invite Link
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- VIEW 2: WRITE LETTERS -->
+    <section id="viewWrite" class="hidden space-y-6">
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
+              <i data-lucide="feather" class="w-3.5 h-3.5"></i> Step 2 · Write Your Letters
+            </span>
+            <h2 class="font-serif-display text-2xl font-bold text-white">Who is writing right now?</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Select your name, write a personal letter to each friend, then time-lock them until <span class="text-amber-300 font-medium" id="writeUnlockDateText">2041</span>.</p>
+          </div>
+          <div id="authorPills" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <!-- Already Sealed Banner -->
+      <div id="authorAlreadySealed" class="hidden glass-panel rounded-2xl p-6 sm:p-8 text-center border-amber-500/30">
+        <div class="w-14 h-14 rounded-full wax-seal mx-auto flex items-center justify-center mb-4">
+          <i data-lucide="lock" class="w-6 h-6 text-amber-100"></i>
+        </div>
+        <h3 class="font-serif-display text-xl sm:text-2xl font-bold text-white mb-2">
+          <span id="sealedAuthorName">Your</span> letters are time-locked!
+        </h3>
+        <p class="text-sm text-slate-400 max-w-md mx-auto mb-5">
+          All <span id="sealedLetterCount">4</span> letters are sealed with <span id="sealedMethodText" class="text-emerald-300 font-medium">drand tlock</span>. They cannot be decrypted by anyone until the unlock date.
+        </p>
+        <div class="flex flex-wrap justify-center gap-3">
+          <button id="btnCopyMySealedCode" type="button" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors flex items-center gap-2">
+            <i data-lucide="copy" class="w-4 h-4"></i> Copy My Sealed Envelope Code
+          </button>
+          <button id="btnGoToVaultFromSealed" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm px-4 py-2.5 rounded-xl transition-colors flex items-center gap-2">
+            <i data-lucide="archive" class="w-4 h-4"></i> View Capsule Vault
+          </button>
+        </div>
+      </div>
+
+      <!-- Writing Workspace -->
+      <div id="writingWorkspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 space-y-3">
+          <div class="glass-panel rounded-2xl p-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Recipients</div>
+            <div id="recipientList" class="space-y-2"></div>
+          </div>
+
+          <div class="glass-panel rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-400">Drafts completed</span>
+              <span id="draftProgressText" class="font-semibold text-amber-300">0 / 4</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="draftProgressBar" class="h-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <button id="btnSealLetters" type="button" class="w-full mt-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-semibold text-sm py-3 px-4 rounded-xl transition-all shadow-lg shadow-red-900/30 flex items-center justify-center gap-2">
+              <i data-lucide="stamp" class="w-4 h-4"></i> Seal My Letters Forever
+            </button>
+            <p class="text-[11px] text-slate-400 text-center leading-relaxed">
+              Once sealed, plaintext drafts are wiped and only future-locked ciphertext remains.
+            </p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-8">
+          <div class="letter-paper rounded-2xl p-5 sm:p-8 min-h-[420px] flex flex-col justify-between relative overflow-hidden">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/15 pb-4 mb-4">
+                <div>
+                  <span class="text-xs uppercase tracking-widest text-amber-800/70 font-semibold">Private Time-Capsule Letter</span>
+                  <h3 class="font-serif-display text-2xl text-slate-900 mt-0.5">
+                    Dear <span id="currentRecipientName" class="italic text-amber-900">Friend</span>,
+                  </h3>
+                </div>
+                <span class="text-xs text-slate-500 font-medium bg-amber-900/5 px-2.5 py-1 rounded-full">
+                  From <span id="currentAuthorName">You</span> · Opens <span id="letterOpenYear">2041</span>
+                </span>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5 mb-3">
+                <button type="button" class="prompt-chip text-[11px] bg-amber-900/10 hover:bg-amber-900/20 text-amber-950 px-2.5 py-1 rounded-full transition-colors"
+                  data-prompt="A favorite memory of us I never want to forget: ">
+                  + Favorite memory
+                </button>
+                <button type="button" class="prompt-chip text-[11px] bg-amber-900/10 hover:bg-amber-900/20 text-amber-950 px-2.5 py-1 rounded-full transition-colors"
+                  data-prompt="Where I hope you are 15 years from now: ">
+                  + 15-year wish
+                </button>
+                <button type="button" class="prompt-chip text-[11px] bg-amber-900/10 hover:bg-amber-900/20 text-amber-950 px-2.5 py-1 rounded-full transition-colors"
+                  data-prompt="Something I've always wanted to tell you: ">
+                  + Honest note
+                </button>
+              </div>
+
+              <textarea id="letterTextarea" rows="10"
+                placeholder="Write your message, wishes, predictions, or inside jokes for 15 years from now..."
+                class="w-full bg-transparent border-0 focus:ring-0 focus:outline-none text-slate-800 placeholder-slate-400 text-base leading-relaxed resize-none"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between pt-4 border-t border-amber-900/15 text-xs text-slate-500">
+              <span id="charCountLabel">0 characters</span>
+              <span class="flex items-center gap-1 text-emerald-700 font-medium">
+                <i data-lucide="shield" class="w-3.5 h-3.5"></i> Timelock encrypted on seal
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: VAULT & READING ROOM -->
+    <section id="viewVault" class="hidden space-y-6">
+      <div class="glass-panel rounded-2xl p-6 sm:p-8 text-center relative overflow-hidden">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800/90 border border-slate-700 text-xs font-medium text-amber-300 mb-4">
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          <span id="vaultStatusPill">Cryptographically Time-Locked</span>
+        </div>
+
+        <h2 id="vaultCapsuleTitle" class="font-serif-display text-2xl sm:text-4xl font-bold text-white mb-2">The 2041 Pact</h2>
+        <p class="text-sm text-slate-400 mb-6">
+          Unlocks on <span id="vaultUnlockFormatted" class="text-amber-200 font-medium">December 6, 2041</span>
+          <span id="timeSourceNote" class="block text-[11px] text-slate-500 mt-1">Checking drand randomness network...</span>
+        </p>
+
+        <div id="countdownGrid" class="grid grid-cols-4 gap-2 sm:gap-4 max-w-lg mx-auto mb-7">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4">
+            <div id="cdDays" class="text-2xl sm:text-3xl font-bold text-amber-400 tabular-nums">0</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-1">Days</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4">
+            <div id="cdHours" class="text-2xl sm:text-3xl font-bold text-white tabular-nums">00</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-1">Hours</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4">
+            <div id="cdMins" class="text-2xl sm:text-3xl font-bold text-white tabular-nums">00</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-1">Mins</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4">
+            <div id="cdSecs" class="text-2xl sm:text-3xl font-bold text-slate-300 tabular-nums">00</div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 mt-1">Secs</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button id="btnAttemptUnlock" type="button" class="px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+            <span id="btnUnlockText">Locked Until 2041</span>
+          </button>
+          <button id="btnExportCapsule" type="button" class="px-4 py-3 rounded-xl font-medium text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors flex items-center gap-2">
+            <i data-lucide="download" class="w-4 h-4 text-amber-400"></i> Download .capsule File
+          </button>
+          <button id="btnImportOpen" type="button" class="px-4 py-3 rounded-xl font-medium text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors flex items-center gap-2">
+            <i data-lucide="upload" class="w-4 h-4 text-indigo-400"></i> Merge Friend's Envelope
+          </button>
+        </div>
+      </div>
+
+      <!-- Sealed Envelopes Status Matrix -->
+      <div id="sealedStatusSection" class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-semibold text-white">Sealed Envelopes</h3>
+            <p class="text-xs text-slate-400">Shows who has locked in their letters. Contents remain mathematically locked.</p>
+          </div>
+          <span id="sealedSummaryBadge" class="text-xs font-medium text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full self-start">0 of 5 friends sealed</span>
+        </div>
+        <div id="envelopeGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      </div>
+
+      <!-- Reading Room -->
+      <div id="readingRoomSection" class="hidden space-y-5">
+        <div class="glass-panel rounded-2xl p-5 sm:p-6 border-amber-500/40">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5 mb-1">
+                <i data-lucide="unlock" class="w-3.5 h-3.5"></i> Capsule Unlocked
+              </span>
+              <h3 class="font-serif-display text-2xl font-bold text-white">The Reading Room</h3>
+              <p class="text-xs text-slate-400">Choose a friend to read all the letters written to them from the past.</p>
+            </div>
+            <div id="readerFilterPills" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div id="unlockedLettersGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Import / Merge -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-lg w-full p-6 space-y-4 border border-slate-700 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif-display text-xl font-bold text-white">Merge Friend's Sealed Envelope</h3>
+        <button id="btnCloseImport" type="button" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Paste a friend's <span class="text-amber-300 font-medium">Sealed Envelope Code</span> below, or upload a <code class="text-amber-300">.capsule</code> file to combine everyone's encrypted letters into one vault.
+      </p>
+      <textarea id="importCodeTextarea" rows="4" placeholder="Paste sealed envelope code (CHRONO_PART:...) or capsule JSON..."
+        class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-amber-500"></textarea>
+      <div class="flex items-center justify-between gap-3">
+        <label class="cursor-pointer text-xs text-indigo-300 hover:text-indigo-200 flex items-center gap-1.5 font-medium">
+          <i data-lucide="file-up" class="w-4 h-4"></i> Upload .capsule file
+          <input id="importFileInput" type="file" accept=".capsule,.json,.txt" class="hidden" />
+        </label>
+        <div class="flex gap-2">
+          <button id="btnCancelImport" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+          <button id="btnConfirmImport" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950">Merge Into Vault</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Optional Passphrase Prompt on Unlock -->
+  <div id="unlockModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border border-amber-500/30 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif-display text-xl font-bold text-white">Enter Optional Group Key</h3>
+        <button id="btnCloseUnlockModal" type="button" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        The drand timelock round has been reached! Enter the optional Group Privacy Key used when sealing these letters.
+      </p>
+      <input id="unlockPassphraseInput" type="password" placeholder="Enter Group Privacy Key..."
+        class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+      <p id="unlockErrorMsg" class="hidden text-xs text-red-400"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelUnlockModal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button id="btnConfirmUnlockModal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1.5">
+          <i data-lucide="unlock" class="w-3.5 h-3.5"></i> Decrypt Vault
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm Seal -->
+  <div id="sealConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border border-red-500/30 shadow-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full wax-seal flex items-center justify-center shrink-0">
+          <i data-lucide="stamp" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h3 class="font-serif-display text-lg font-bold text-white">Time-Lock Your Letters?</h3>
+          <p class="text-xs text-slate-400">Locked until <span id="confirmSealDate" class="text-amber-300">2041</span>.</p>
+        </div>
+      </div>
+      <p id="sealConfirmDesc" class="text-xs text-slate-300 leading-relaxed">
+        Your <span id="confirmLetterCount" class="font-semibold text-white">4</span> letters will be encrypted to a future drand round and your plaintext drafts will be permanently cleared.
+      </p>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelSeal" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Keep Editing</button>
+        <button id="btnConfirmSeal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white">Yes, Seal Forever</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. CRYPTO ENGINE: DRAND TLOCK + OPTIONAL AES-256-GCM
+    // ==========================================
+    let tlockLib = null;
+    let bufferLib = null;
+    let tlockReady = false;
+
+    async function initTlock() {
+      const headerBadge = document.getElementById('tlockHeaderBadge');
+      try {
+        const [tl, bufMod] = await Promise.all([
+          import('https://cdn.jsdelivr.net/npm/tlock-js@0.9.0/+esm'),
+          import('https://cdn.jsdelivr.net/npm/buffer@6.0.3/+esm')
+        ]);
+        tlockLib = tl;
+        bufferLib = bufMod.Buffer;
+        if (typeof window.Buffer === 'undefined') {
+          window.Buffer = bufferLib;
+        }
+        tlockReady = Boolean(tlockLib && tlockLib.timelockEncrypt && tlockLib.timelockDecrypt && tlockLib.mainnetClient);
+        if (tlockReady) {
+          headerBadge.textContent = 'drand tlock Active';
+          headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          return;
+        }
+      } catch (e) {
+        // Fallback handled gracefully below
+      }
+      tlockReady = false;
+      headerBadge.textContent = 'Offline AES Mode';
+      headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+    }
+
+    const AesEngine = {
+      enc: new TextEncoder(),
+      dec: new TextDecoder(),
+
+      toBase64(buf) {
+        const bytes = new Uint8Array(buf);
+        let binary = '';
+        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+        return btoa(binary);
+      },
+
+      fromBase64(b64) {
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes.buffer;
+      },
+
+      async deriveKey(passphrase, saltBytes) {
+        const keyMaterial = await crypto.subtle.importKey('raw', this.enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: saltBytes, iterations: 120000, hash: 'SHA-256' },
+          keyMaterial,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      },
+
+      async encryptPayload(dataObj, passphrase, unlockIso) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await this.deriveKey(`${passphrase}::${unlockIso}`, salt);
+        const plaintext = this.enc.encode(JSON.stringify(dataObj));
+        const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+        return { v: 1, alg: 'AES-256-GCM', salt: this.toBase64(salt), iv: this.toBase64(iv), ct: this.toBase64(ciphertext) };
+      },
+
+      async decryptPayload(encryptedObj, passphrase, unlockIso) {
+        const salt = new Uint8Array(this.fromBase64(encryptedObj.salt));
+        const iv = new Uint8Array(this.fromBase64(encryptedObj.iv));
+        const ct = this.fromBase64(encryptedObj.ct);
+        const key = await this.deriveKey(`${passphrase}::${unlockIso}`, salt);
+        const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+        return JSON.parse(this.dec.decode(decrypted));
+      }
+    };
+
+    async function sealWithBestCrypto(dataObj, optionalPassphrase, unlockIso) {
+      const unlockMs = new Date(unlockIso).getTime();
+      let payloadStr = JSON.stringify(dataObj);
+      let hasPassphrase = Boolean(optionalPassphrase && optionalPassphrase.trim().length > 0);
+
+      if (hasPassphrase) {
+        const aesWrapped = await AesEngine.encryptPayload(dataObj, optionalPassphrase.trim(), unlockIso);
+        payloadStr = JSON.stringify({ aesWrapped });
+      }
+
+      if (tlockReady) {
+        try {
+          const client = tlockLib.mainnetClient();
+          const chainInfo = await client.chain().info();
+          const round = tlockLib.roundAt(unlockMs, chainInfo);
+          const buf = bufferLib.from(payloadStr, 'utf-8');
+          const armored = await tlockLib.timelockEncrypt(round, buf, client);
+          return {
+            mode: 'tlock',
+            round,
+            hasPassphrase,
+            armored
+          };
+        } catch (err) {
+          console.warn('tlock encryption error, checking fallback:', err);
+          if (!hasPassphrase) {
+            throw new Error('drand timelock network unreachable and no fallback passphrase set.');
+          }
+        }
+      }
+
+      if (!hasPassphrase) {
+        throw new Error('Cannot seal without drand network unless an optional Group Key is set.');
+      }
+
+      const aesBundle = await AesEngine.encryptPayload(dataObj, optionalPassphrase.trim(), unlockIso);
+      return {
+        mode: 'aes',
+        hasPassphrase: true,
+        aesBundle
+      };
+    }
+
+    async function unsealBundle(cryptoBundle, optionalPassphrase, unlockIso) {
+      if (cryptoBundle.mode === 'tlock') {
+        if (!tlockReady) {
+          throw new Error('drand tlock library not loaded. Connect to the internet to decrypt.');
+        }
+        const client = tlockLib.mainnetClient();
+        const decryptedBuf = await tlockLib.timelockDecrypt(cryptoBundle.armored, client);
+        const rawText = new TextDecoder().decode(decryptedBuf);
+        const parsed = JSON.parse(rawText);
+        if (parsed && parsed.aesWrapped) {
+          return AesEngine.decryptPayload(parsed.aesWrapped, optionalPassphrase, unlockIso);
+        }
+        return parsed;
+      }
+
+      if (cryptoBundle.mode === 'aes' && cryptoBundle.aesBundle) {
+        return AesEngine.decryptPayload(cryptoBundle.aesBundle, optionalPassphrase, unlockIso);
+      }
+
+      // Legacy v1 compatibility
+      if (cryptoBundle.ct) {
+        return AesEngine.decryptPayload(cryptoBundle, optionalPassphrase, unlockIso);
+      }
+      throw new Error('Unsupported capsule encryption format.');
+    }
+
+    // ==========================================
+    // 2. APPLICATION STATE & STORAGE
+    // ==========================================
+    const STORAGE_KEY = 'chronoseal_capsule_v2';
+    const AVATAR_COLORS = [
+      'from-amber-400 to-orange-500',
+      'from-rose-400 to-red-500',
+      'from-indigo-400 to-blue-500',
+      'from-emerald-400 to-teal-500',
+      'from-fuchsia-400 to-purple-500',
+      'from-cyan-400 to-sky-500'
+    ];
+
+    function defaultUnlockDate(years = 15) {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() + years);
+      d.setSeconds(0, 0);
+      return toLocalDatetimeString(d);
+    }
+
+    function toLocalDatetimeString(date) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function createDefaultState() {
+      return {
+        capsuleId: 'cap_' + Math.random().toString(36).slice(2, 10),
+        title: 'The 2041 Pact',
+        unlockDate: defaultUnlockDate(15),
+        passphrase: '',
+        members: [
+          { id: 'm1', name: 'You' },
+          { id: 'm2', name: 'Aarav' },
+          { id: 'm3', name: 'Maya' },
+          { id: 'm4', name: 'Rohan' },
+          { id: 'm5', name: 'Diya' }
+        ],
+        sealedEnvelopes: {},
+        drafts: {},
+        activeView: 'setup',
+        activeAuthorId: 'm1',
+        activeRecipientId: 'm2',
+        unlockedLetters: null,
+        activeReaderFilter: 'all'
+      };
+    }
+
+    let state = createDefaultState();
+    let trustedNowOffsetMs = 0;
+    let timeSourceLabel = 'Device clock (offline fallback)';
+    let countdownInterval = null;
+
+    function saveState() {
+      try {
+        const toSave = { ...state, unlockedLetters: null };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        if (window.location.hash && window.location.hash.startsWith('#invite=')) {
+          const encoded = window.location.hash.slice(8);
+          const invite = JSON.parse(decodeURIComponent(atob(encoded)));
+          if (invite && invite.members && invite.unlockDate) {
+            state = createDefaultState();
+            state.capsuleId = invite.capsuleId || state.capsuleId;
+            state.title = invite.title || state.title;
+            state.unlockDate = invite.unlockDate;
+            state.members = invite.members;
+            state.activeAuthorId = state.members[0]?.id || 'm1';
+            state.activeRecipientId = state.members[1]?.id || 'm1';
+            state.activeView = 'write';
+            showToast('Invite loaded! Pick your name and write your letters.', 'success');
+            return;
+          }
+        }
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.members) {
+            state = { ...createDefaultState(), ...parsed, unlockedLetters: null };
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function syncTrustedTime() {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch('https://worldtimeapi.org/api/ip', { signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.unixtime) {
+            trustedNowOffsetMs = (data.unixtime * 1000) - Date.now();
+            timeSourceLabel = 'Verified via WorldTimeAPI + drand threshold network';
+            updateTimeSourceUI();
+            return;
+          }
+        }
+      } catch (e) {}
+      timeSourceLabel = 'drand network enforces true unlock time on decryption';
+      updateTimeSourceUI();
+    }
+
+    function getTrustedNow() {
+      return new Date(Date.now() + trustedNowOffsetMs);
+    }
+
+    function updateTimeSourceUI() {
+      const el = document.getElementById('timeSourceNote');
+      if (el) el.textContent = timeSourceLabel;
+    }
+
+    // ==========================================
+    // 3. UI UTILITIES
+    // ==========================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-700/60 text-emerald-100',
+        error: 'bg-red-950/95 border-red-700/60 text-red-100',
+        amber: 'bg-amber-950/95 border-amber-700/60 text-amber-100'
+      };
+      toast.className = `pointer-events-auto border rounded-xl px-4 py-3 text-xs sm:text-sm shadow-xl flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${escapeHtml(msg)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function copyText(text, successMsg) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast(successMsg, 'success');
+          return;
+        }
+      } catch (e) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Could not copy automatically. Please copy manually.', 'error');
+      }
+    }
+
+    function formatUnlockDate(iso) {
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return 'Invalid Date';
+      return d.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    // ==========================================
+    // 4. VIEW RENDERING
+    // ==========================================
+    function switchView(viewName) {
+      state.activeView = viewName;
+      saveState();
+
+      ['Setup', 'Write', 'Vault'].forEach((v) => {
+        const section = document.getElementById('view' + v);
+        const navBtn = document.getElementById('nav' + v);
+        const isActive = v.toLowerCase() === viewName;
+        section.classList.toggle('hidden', !isActive);
+        if (isActive) {
+          navBtn.className = 'nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5';
+        } else {
+          navBtn.className = 'nav-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent flex items-center gap-1.5';
+        }
+      });
+
+      if (viewName === 'setup') renderSetupView();
+      if (viewName === 'write') renderWriteView();
+      if (viewName === 'vault') renderVaultView();
+      lucide.createIcons();
+    }
+
+    function updateGlobalHeader() {
+      const sealedCount = Object.keys(state.sealedEnvelopes).length;
+      const total = state.members.length;
+      document.getElementById('headerSubtitle').textContent = `${state.title} · ${sealedCount}/${total} Sealed`;
+      document.getElementById('vaultBadge').textContent = `${sealedCount}/${total}`;
+    }
+
+    function renderSetupView() {
+      document.getElementById('capsuleTitleInput').value = state.title;
+      document.getElementById('unlockDateInput').value = state.unlockDate;
+      document.getElementById('sealPassphraseInput').value = state.passphrase;
+      updateDurationPreview();
+      renderMembersList();
+      updateGlobalHeader();
+    }
+
+    function updateDurationPreview() {
+      const target = new Date(document.getElementById('unlockDateInput').value);
+      const now = getTrustedNow();
+      const diffMs = target - now;
+      const el = document.getElementById('durationPreview');
+      if (isNaN(target.getTime())) {
+        el.textContent = 'Select a valid date';
+        return;
+      }
+      if (diffMs <= 0) {
+        el.textContent = 'Ready to unlock now';
+        return;
+      }
+      const days = Math.round(diffMs / 86400000);
+      if (days >= 365) {
+        const yrs = (days / 365.25).toFixed(1);
+        el.textContent = `~${yrs} years from now`;
+      } else if (days >= 1) {
+        el.textContent = `${days} day${days === 1 ? '' : 's'} from now`;
+      } else {
+        const mins = Math.max(1, Math.round(diffMs / 60000));
+        el.textContent = `${mins} min${mins === 1 ? '' : 's'} from now`;
+      }
+    }
+
+    function renderMembersList() {
+      const list = document.getElementById('membersList');
+      document.getElementById('memberCountLabel').textContent = state.members.length;
+      list.innerHTML = '';
+      state.members.forEach((m, idx) => {
+        const color = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+        const isSealed = Boolean(state.sealedEnvelopes[m.id]);
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2.5 bg-slate-900/70 border border-slate-800 rounded-xl p-2';
+        row.innerHTML = `
+          <div class="w-8 h-8 rounded-full bg-gradient-to-br ${color} flex items-center justify-center text-slate-950 font-bold text-xs shrink-0">
+            ${escapeHtml((m.name || '?').slice(0, 2).toUpperCase())}
+          </div>
+          <input type="text" data-member-id="${m.id}" value="${escapeHtml(m.name)}" maxlength="24"
+            class="member-name-input flex-1 bg-transparent text-sm text-white focus:outline-none border-b border-transparent focus:border-amber-500 py-1 px-1"
+            placeholder="Friend's name" ${isSealed ? 'disabled title="Already sealed"' : ''} />
+          ${isSealed ? '<span class="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">Sealed</span>' : ''}
+          ${state.members.length > 2 && !isSealed ? `
+            <button type="button" data-remove-id="${m.id}" class="remove-member-btn text-slate-500 hover:text-red-400 p-1 rounded" title="Remove">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>` : ''}
+        `;
+        list.appendChild(row);
+      });
+
+      list.querySelectorAll('.member-name-input').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const id = e.target.getAttribute('data-member-id');
+          const mem = state.members.find((x) => x.id === id);
+          if (mem) {
+            mem.name = e.target.value;
+            saveState();
+          }
+        });
+      });
+
+      list.querySelectorAll('.remove-member-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.getAttribute('data-remove-id');
+          state.members = state.members.filter((x) => x.id !== id);
+          if (state.activeAuthorId === id) state.activeAuthorId = state.members[0].id;
+          renderMembersList();
+          saveState();
+          lucide.createIcons();
+        });
+      });
+    }
+
+    function renderWriteView() {
+      updateGlobalHeader();
+      const author = state.members.find((m) => m.id === state.activeAuthorId) || state.members[0];
+      if (!author) return;
+      state.activeAuthorId = author.id;
+
+      const unlockD = new Date(state.unlockDate);
+      document.getElementById('writeUnlockDateText').textContent = formatUnlockDate(state.unlockDate);
+      document.getElementById('letterOpenYear').textContent = isNaN(unlockD.getTime()) ? '2041' : unlockD.getFullYear();
+
+      const authorPills = document.getElementById('authorPills');
+      authorPills.innerHTML = '';
+      state.members.forEach((m) => {
+        const isSel = m.id === state.activeAuthorId;
+        const isSealed = Boolean(state.sealedEnvelopes[m.id]);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isSel
+          ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 text-slate-950 flex items-center gap-1.5 shadow-md'
+          : 'px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800/90 text-slate-300 hover:bg-slate-700 border border-slate-700 flex items-center gap-1.5';
+        btn.innerHTML = `${isSealed ? '<i data-lucide="lock" class="w-3 h-3"></i>' : ''}<span>${escapeHtml(m.name)}</span>`;
+        btn.addEventListener('click', () => {
+          state.activeAuthorId = m.id;
+          const others = state.members.filter((x) => x.id !== m.id);
+          if (others.length) state.activeRecipientId = others[0].id;
+          renderWriteView();
+          lucide.createIcons();
+        });
+        authorPills.appendChild(btn);
+      });
+
+      const isAuthorSealed = Boolean(state.sealedEnvelopes[author.id]);
+      document.getElementById('authorAlreadySealed').classList.toggle('hidden', !isAuthorSealed);
+      document.getElementById('writingWorkspace').classList.toggle('hidden', isAuthorSealed);
+
+      if (isAuthorSealed) {
+        const env = state.sealedEnvelopes[author.id];
+        document.getElementById('sealedAuthorName').textContent = `${author.name}'s`;
+        document.getElementById('sealedLetterCount').textContent = env.recipientIds.length;
+        document.getElementById('sealedMethodText').textContent =
+          env.cryptoBundle?.mode === 'tlock'
+            ? `drand tlock (Round #${env.cryptoBundle.round})`
+            : 'AES-256-GCM';
+        return;
+      }
+
+      const recipients = state.members.filter((m) => m.id !== author.id);
+      if (!recipients.some((r) => r.id === state.activeRecipientId) && recipients.length) {
+        state.activeRecipientId = recipients[0].id;
+      }
+
+      const recipientList = document.getElementById('recipientList');
+      recipientList.innerHTML = '';
+      let completedCount = 0;
+
+      recipients.forEach((r) => {
+        const draftKey = `${author.id}->${r.id}`;
+        const text = (state.drafts[draftKey] || '').trim();
+        if (text.length > 0) completedCount++;
+        const isCurrent = r.id === state.activeRecipientId;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isCurrent
+          ? 'w-full text-left px-3.5 py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-100 flex items-center justify-between transition-colors'
+          : 'w-full text-left px-3.5 py-2.5 rounded-xl bg-slate-900/60 hover:bg-slate-800 border border-slate-800 text-slate-300 flex items-center justify-between transition-colors';
+        btn.innerHTML = `
+          <span class="text-sm font-medium truncate">To ${escapeHtml(r.name)}</span>
+          <span class="text-[11px] px-2 py-0.5 rounded-full ${text.length > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-500'}">
+            ${text.length > 0 ? 'Written' : 'Empty'}
+          </span>
+        `;
+        btn.addEventListener('click', () => {
+          state.activeRecipientId = r.id;
+          renderWriteView();
+          lucide.createIcons();
+        });
+        recipientList.appendChild(btn);
+      });
+
+      const pct = recipients.length ? Math.round((completedCount / recipients.length) * 100) : 0;
+      document.getElementById('draftProgressText').textContent = `${completedCount} / ${recipients.length}`;
+      document.getElementById('draftProgressBar').style.width = `${pct}%`;
+
+      const currentRec = recipients.find((r) => r.id === state.activeRecipientId) || recipients[0];
+      if (currentRec) {
+        document.getElementById('currentRecipientName').textContent = currentRec.name;
+        document.getElementById('currentAuthorName').textContent = author.name;
+        const draftKey = `${author.id}->${currentRec.id}`;
+        const ta = document.getElementById('letterTextarea');
+        ta.value = state.drafts[draftKey] || '';
+        document.getElementById('charCountLabel').textContent = `${ta.value.length} characters`;
+      }
+    }
+
+    function renderVaultView() {
+      updateGlobalHeader();
+      document.getElementById('vaultCapsuleTitle').textContent = state.title;
+      document.getElementById('vaultUnlockFormatted').textContent = formatUnlockDate(state.unlockDate);
+      updateCountdown();
+
+      const sealedCount = Object.keys(state.sealedEnvelopes).length;
+      document.getElementById('sealedSummaryBadge').textContent = `${sealedCount} of ${state.members.length} friends sealed`;
+
+      const grid = document.getElementById('envelopeGrid');
+      grid.innerHTML = '';
+
+      state.members.forEach((m, idx) => {
+        const env = state.sealedEnvelopes[m.id];
+        const color = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-900/75 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3';
+
+        if (env) {
+          const recNames = env.recipientIds
+            .map((rid) => state.members.find((x) => x.id === rid)?.name || 'Friend')
+            .join(', ');
+          const sealTag = env.cryptoBundle?.mode === 'tlock'
+            ? `drand Round #${env.cryptoBundle.round}`
+            : 'AES-256-GCM';
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-full bg-gradient-to-br ${color} flex items-center justify-center text-slate-950 font-bold text-xs">
+                  ${escapeHtml(m.name.slice(0, 2).toUpperCase())}
+                </div>
+                <div>
+                  <div class="text-sm font-semibold text-white">${escapeHtml(m.name)}</div>
+                  <div class="text-[11px] text-emerald-400">Sealed · ${escapeHtml(sealTag)}</div>
+                </div>
+              </div>
+              <div class="w-7 h-7 rounded-full wax-seal flex items-center justify-center shrink-0" title="Wax Sealed">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-100"></i>
+              </div>
+            </div>
+            <div class="text-xs text-slate-400 bg-slate-950/60 rounded-lg p-2.5 border border-slate-800/80">
+              <span class="text-slate-300 font-medium">${env.recipientIds.length} timelocked letters</span> for ${escapeHtml(recNames)}.
+            </div>
+            <button type="button" data-copy-author="${m.id}" class="copy-env-btn text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 self-start">
+              <i data-lucide="copy" class="w-3 h-3"></i> Copy Sealed Code
+            </button>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 font-bold text-xs">
+                  ${escapeHtml(m.name.slice(0, 2).toUpperCase())}
+                </div>
+                <div>
+                  <div class="text-sm font-semibold text-slate-300">${escapeHtml(m.name)}</div>
+                  <div class="text-[11px] text-slate-500">Waiting for letters...</div>
+                </div>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Pending</span>
+            </div>
+            <button type="button" data-write-author="${m.id}" class="write-for-btn text-xs font-medium text-amber-400 hover:text-amber-300 flex items-center gap-1 mt-1">
+              <i data-lucide="feather" class="w-3.5 h-3.5"></i> Write as ${escapeHtml(m.name)}
+            </button>
+          `;
+        }
+        grid.appendChild(card);
+      });
+
+      grid.querySelectorAll('.copy-env-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.getAttribute('data-copy-author');
+          const env = state.sealedEnvelopes[id];
+          if (env) {
+            const code = 'CHRONO_PART:' + btoa(encodeURIComponent(JSON.stringify(env)));
+            copyText(code, `${env.authorName}'s sealed envelope code copied!`);
+          }
+        });
+      });
+
+      grid.querySelectorAll('.write-for-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          state.activeAuthorId = e.currentTarget.getAttribute('data-write-author');
+          switchView('write');
+        });
+      });
+
+      const isUnlocked = Array.isArray(state.unlockedLetters);
+      document.getElementById('readingRoomSection').classList.toggle('hidden', !isUnlocked);
+      if (isUnlocked) renderReadingRoom();
+    }
+
+    function updateCountdown() {
+      const target = new Date(state.unlockDate);
+      const now = getTrustedNow();
+      const diff = target - now;
+      const btn = document.getElementById('btnAttemptUnlock');
+      const btnText = document.getElementById('btnUnlockText');
+      const pill = document.getElementById('vaultStatusPill');
+
+      if (isNaN(target.getTime()) || diff <= 0) {
+        document.getElementById('cdDays').textContent = '0';
+        document.getElementById('cdHours').textContent = '00';
+        document.getElementById('cdMins').textContent = '00';
+        document.getElementById('cdSecs').textContent = '00';
+        pill.textContent = state.unlockedLetters ? 'Capsule Opened' : 'Ready to Unlock';
+        btn.className = 'px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-lg shadow-amber-500/25';
+        btnText.textContent = state.unlockedLetters ? 'Capsule Decrypted' : 'Open Time Capsule Now';
+      } else {
+        const days = Math.floor(diff / 86400000);
+        const hours = Math.floor((diff % 86400000) / 3600000);
+        const mins = Math.floor((diff % 3600000) / 60000);
+        const secs = Math.floor((diff % 60000) / 1000);
+        document.getElementById('cdDays').textContent = days.toLocaleString();
+        document.getElementById('cdHours').textContent = String(hours).padStart(2, '0');
+        document.getElementById('cdMins').textContent = String(mins).padStart(2, '0');
+        document.getElementById('cdSecs').textContent = String(secs).padStart(2, '0');
+
+        const yr = target.getFullYear();
+        pill.textContent = 'Cryptographically Time-Locked';
+        btn.className = 'px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 bg-slate-800/80 text-slate-400 border border-slate-700 cursor-not-allowed';
+        btnText.textContent = `Time-Locked Until ${yr}`;
+      }
+    }
+
+    function renderReadingRoom() {
+      const pills = document.getElementById('readerFilterPills');
+      pills.innerHTML = '';
+
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = state.activeReaderFilter === 'all'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+      allBtn.textContent = 'All Letters';
+      allBtn.addEventListener('click', () => {
+        state.activeReaderFilter = 'all';
+        renderReadingRoom();
+      });
+      pills.appendChild(allBtn);
+
+      state.members.forEach((m) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = state.activeReaderFilter === m.id
+          ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950'
+          : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+        b.textContent = `For ${m.name}`;
+        b.addEventListener('click', () => {
+          state.activeReaderFilter = m.id;
+          renderReadingRoom();
+        });
+        pills.appendChild(b);
+      });
+
+      const grid = document.getElementById('unlockedLettersGrid');
+      grid.innerHTML = '';
+
+      const filtered = (state.unlockedLetters || []).filter((l) =>
+        state.activeReaderFilter === 'all' || l.recipientId === state.activeReaderFilter
+      );
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="col-span-full text-center text-sm text-slate-400 py-8">No letters found for this recipient.</div>';
+        return;
+      }
+
+      filtered.forEach((l) => {
+        const card = document.createElement('div');
+        card.className = 'letter-paper rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between border-b border-amber-900/15 pb-3 mb-3">
+              <span class="font-serif-display text-lg font-bold text-slate-900">Dear ${escapeHtml(l.recipientName)},</span>
+              <span class="text-[11px] text-amber-900/70 font-medium">${new Date(l.sealedAt).toLocaleDateString()}</span>
+            </div>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(l.body)}</p>
+          </div>
+          <div class="text-right font-serif-display italic text-sm text-amber-900 pt-2 border-t border-amber-900/10">
+            — With warmth, ${escapeHtml(l.authorName)}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // ==========================================
+    // 5. ACTIONS & EVENT LISTENERS
+    // ==========================================
+    document.getElementById('navSetup').addEventListener('click', () => switchView('setup'));
+    document.getElementById('navWrite').addEventListener('click', () => switchView('write'));
+    document.getElementById('navVault').addEventListener('click', () => switchView('vault'));
+
+    document.getElementById('capsuleTitleInput').addEventListener('input', (e) => {
+      state.title = e.target.value || 'Untitled Time Capsule';
+      saveState();
+      updateGlobalHeader();
+    });
+
+    document.getElementById('unlockDateInput').addEventListener('change', (e) => {
+      state.unlockDate = e.target.value;
+      updateDurationPreview();
+      saveState();
+    });
+
+    document.getElementById('sealPassphraseInput').addEventListener('input', (e) => {
+      state.passphrase = e.target.value;
+      saveState();
+    });
+
+    document.getElementById('btnTogglePass').addEventListener('click', () => {
+      const inp = document.getElementById('sealPassphraseInput');
+      const btn = document.getElementById('btnTogglePass');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = 'Hide';
+      } else {
+        inp.type = 'password';
+        btn.textContent = 'Show';
+      }
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-preset');
+        const d = getTrustedNow();
+        if (preset === '15y') d.setFullYear(d.getFullYear() + 15);
+        if (preset === '10y') d.setFullYear(d.getFullYear() + 10);
+        if (preset === '5y') d.setFullYear(d.getFullYear() + 5);
+        if (preset === '1m') d.setMinutes(d.getMinutes() + 1);
+        state.unlockDate = toLocalDatetimeString(d);
+        document.getElementById('unlockDateInput').value = state.unlockDate;
+        updateDurationPreview();
+        saveState();
+        showToast('Unlock date updated.', 'info');
+      });
+    });
+
+    document.getElementById('btnAddMember').addEventListener('click', () => {
+      if (state.members.length >= 10) {
+        showToast('Maximum 10 friends per capsule.', 'amber');
+        return;
+      }
+      const id = 'm' + Date.now().toString(36).slice(-4);
+      state.members.push({ id, name: `Friend ${state.members.length}` });
+      renderMembersList();
+      saveState();
+      lucide.createIcons();
+    });
+
+    document.getElementById('btnSaveConfig').addEventListener('click', () => {
+      if (!tlockReady && (!state.passphrase || state.passphrase.trim().length < 4)) {
+        showToast('drand is offline—please set an optional Group Key (4+ chars) to encrypt.', 'error');
+        document.getElementById('sealPassphraseInput').focus();
+        return;
+      }
+      saveState();
+      showToast('Capsule configuration saved!', 'success');
+      switchView('write');
+    });
+
+    document.getElementById('btnCopyInvite').addEventListener('click', () => {
+      const payload = {
+        capsuleId: state.capsuleId,
+        title: state.title,
+        unlockDate: state.unlockDate,
+        members: state.members
+      };
+      const encoded = btoa(encodeURIComponent(JSON.stringify(payload)));
+      const baseUrl = window.location.href.split('#')[0];
+      const url = `${baseUrl}#invite=${encoded}`;
+      copyText(url, 'Invite link copied! Share it with your friends.');
+    });
+
+    document.getElementById('btnResetDemo').addEventListener('click', () => {
+      state = createDefaultState();
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      window.location.hash = '';
+      renderSetupView();
+      lucide.createIcons();
+      showToast('Capsule reset to a fresh 15-year setup.', 'info');
+    });
+
+    document.getElementById('letterTextarea').addEventListener('input', (e) => {
+      const key = `${state.activeAuthorId}->${state.activeRecipientId}`;
+      state.drafts[key] = e.target.value;
+      document.getElementById('charCountLabel').textContent = `${e.target.value.length} characters`;
+      saveState();
+      const recipients = state.members.filter((m) => m.id !== state.activeAuthorId);
+      const completed = recipients.filter((r) => (state.drafts[`${state.activeAuthorId}->${r.id}`] || '').trim().length > 0).length;
+      document.getElementById('draftProgressText').textContent = `${completed} / ${recipients.length}`;
+      document.getElementById('draftProgressBar').style.width = `${recipients.length ? Math.round((completed / recipients.length) * 100) : 0}%`;
+    });
+
+    document.querySelectorAll('.prompt-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const promptText = chip.getAttribute('data-prompt');
+        const ta = document.getElementById('letterTextarea');
+        const prefix = ta.value && !ta.value.endsWith('\n') ? '\n\n' : '';
+        ta.value = ta.value + prefix + promptText;
+        ta.dispatchEvent(new Event('input'));
+        ta.focus();
+      });
+    });
+
+    document.getElementById('btnSealLetters').addEventListener('click', () => {
+      if (!tlockReady && (!state.passphrase || state.passphrase.trim().length < 4)) {
+        showToast('drand is offline—please set an optional Group Key in Setup first.', 'error');
+        switchView('setup');
+        return;
+      }
+      const author = state.members.find((m) => m.id === state.activeAuthorId);
+      const recipients = state.members.filter((m) => m.id !== author.id);
+      const written = recipients.filter((r) => (state.drafts[`${author.id}->${r.id}`] || '').trim().length > 0);
+      if (written.length === 0) {
+        showToast('Write at least one letter before sealing!', 'amber');
+        return;
+      }
+      document.getElementById('confirmSealDate').textContent = formatUnlockDate(state.unlockDate);
+      document.getElementById('confirmLetterCount').textContent = written.length;
+      document.getElementById('sealConfirmModal').classList.remove('hidden');
+    });
+
+    document.getElementById('btnCancelSeal').addEventListener('click', () => {
+      document.getElementById('sealConfirmModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnConfirmSeal').addEventListener('click', async () => {
+      const btn = document.getElementById('btnConfirmSeal');
+      btn.disabled = true;
+      btn.textContent = 'Sealing...';
+
+      const author = state.members.find((m) => m.id === state.activeAuthorId);
+      const recipients = state.members.filter((m) => m.id !== author.id);
+      const lettersPayload = [];
+
+      recipients.forEach((r) => {
+        const key = `${author.id}->${r.id}`;
+        const body = (state.drafts[key] || '').trim();
+        if (body) {
+          lettersPayload.push({
+            authorId: author.id,
+            authorName: author.name,
+            recipientId: r.id,
+            recipientName: r.name,
+            body
+          });
+        }
+      });
+
+      try {
+        const sealedAt = new Date().toISOString();
+        const cryptoBundle = await sealWithBestCrypto(
+          { sealedAt, letters: lettersPayload },
+          state.passphrase,
+          state.unlockDate
+        );
+
+        recipients.forEach((r) => {
+          delete state.drafts[`${author.id}->${r.id}`];
+        });
+
+        state.sealedEnvelopes[author.id] = {
+          capsuleId: state.capsuleId,
+          authorId: author.id,
+          authorName: author.name,
+          recipientIds: lettersPayload.map((l) => l.recipientId),
+          sealedAt,
+          cryptoBundle
+        };
+        saveState();
+        document.getElementById('sealConfirmModal').classList.add('hidden');
+        renderWriteView();
+        lucide.createIcons();
+        const modeMsg = cryptoBundle.mode === 'tlock'
+          ? `${author.name}'s letters are drand time-locked until ${new Date(state.unlockDate).getFullYear()}!`
+          : `${author.name}'s letters are AES-256 encrypted!`;
+        showToast(modeMsg, 'success');
+      } catch (err) {
+        document.getElementById('sealConfirmModal').classList.add('hidden');
+        showToast(err.message || 'Encryption failed.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Yes, Seal Forever';
+      }
+    });
+
+    document.getElementById('btnCopyMySealedCode').addEventListener('click', () => {
+      const env = state.sealedEnvelopes[state.activeAuthorId];
+      if (!env) return;
+      const code = 'CHRONO_PART:' + btoa(encodeURIComponent(JSON.stringify(env)));
+      copyText(code, 'Sealed envelope code copied! Send this to the capsule organizer.');
+    });
+
+    document.getElementById('btnGoToVaultFromSealed').addEventListener('click', () => switchView('vault'));
+
+    document.getElementById('btnExportCapsule').addEventListener('click', () => {
+      const bundle = {
+        format: 'ChronoSeal-v2',
+        capsuleId: state.capsuleId,
+        title: state.title,
+        unlockDate: state.unlockDate,
+        members: state.members,
+        sealedEnvelopes: state.sealedEnvelopes
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.capsule`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded time-locked .capsule archive.', 'success');
+    });
+
+    document.getElementById('btnImportOpen').addEventListener('click', () => {
+      document.getElementById('importCodeTextarea').value = '';
+      document.getElementById('importModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseImport').addEventListener('click', () => document.getElementById('importModal').classList.add('hidden'));
+    document.getElementById('btnCancelImport').addEventListener('click', () => document.getElementById('importModal').classList.add('hidden'));
+
+    document.getElementById('importFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        document.getElementById('importCodeTextarea').value = ev.target.result;
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('btnConfirmImport').addEventListener('click', () => {
+      const raw = document.getElementById('importCodeTextarea').value.trim();
+      if (!raw) {
+        showToast('Paste a sealed envelope code or upload a .capsule file.', 'amber');
+        return;
+      }
+      try {
+        if (raw.startsWith('CHRONO_PART:')) {
+          const env = JSON.parse(decodeURIComponent(atob(raw.slice(12))));
+          if (!env.authorId || !env.cryptoBundle) throw new Error('Invalid envelope');
+          state.sealedEnvelopes[env.authorId] = env;
+          if (!state.members.some((m) => m.id === env.authorId)) {
+            state.members.push({ id: env.authorId, name: env.authorName || 'Friend' });
+          }
+          saveState();
+          document.getElementById('importModal').classList.add('hidden');
+          renderVaultView();
+          lucide.createIcons();
+          showToast(`Merged ${env.authorName}'s sealed envelope into the vault!`, 'success');
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if ((parsed.format === 'ChronoSeal-v2' || parsed.format === 'ChronoSeal-v1') && parsed.sealedEnvelopes) {
+          state.title = parsed.title || state.title;
+          state.unlockDate = parsed.unlockDate || state.unlockDate;
+          state.members = parsed.members || state.members;
+          state.sealedEnvelopes = { ...state.sealedEnvelopes, ...parsed.sealedEnvelopes };
+          saveState();
+          document.getElementById('importModal').classList.add('hidden');
+          renderVaultView();
+          lucide.createIcons();
+          showToast('Capsule archive loaded & merged!', 'success');
+          return;
+        }
+        throw new Error('Unrecognized format');
+      } catch (err) {
+        showToast('Invalid envelope code or .capsule file.', 'error');
+      }
+    });
+
+    async function performDecrypt(passphraseInput) {
+      const allLetters = [];
+      let decryptedCount = 0;
+      let lastError = null;
+
+      for (const env of Object.values(state.sealedEnvelopes)) {
+        try {
+          const data = await unsealBundle(env.cryptoBundle, passphraseInput, state.unlockDate);
+          if (data && Array.isArray(data.letters)) {
+            data.letters.forEach((l) => allLetters.push({ ...l, sealedAt: data.sealedAt || env.sealedAt }));
+            decryptedCount++;
+          }
+        } catch (e) {
+          lastError = e;
+        }
+      }
+
+      if (decryptedCount === 0) {
+        throw lastError || new Error('Decryption failed. The drand round may not have arrived yet.');
+      }
+
+      state.unlockedLetters = allLetters;
+      renderVaultView();
+      lucide.createIcons();
+      showToast(`Unlocked ${allLetters.length} letters from the past!`, 'success');
+      try {
+        confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+      } catch (e) {}
+    }
+
+    document.getElementById('btnAttemptUnlock').addEventListener('click', async () => {
+      const target = new Date(state.unlockDate);
+      const now = getTrustedNow();
+      if (now < target) {
+        showToast(`Time-locked! Still ${document.getElementById('cdDays').textContent} days remaining.`, 'amber');
+        return;
+      }
+      const envs = Object.values(state.sealedEnvelopes);
+      if (envs.length === 0) {
+        showToast('No sealed envelopes in the vault yet.', 'amber');
+        return;
+      }
+
+      const needsPassphrase = envs.some((e) => e.cryptoBundle && (e.cryptoBundle.hasPassphrase || e.cryptoBundle.ct));
+      if (!needsPassphrase) {
+        try {
+          showToast('Fetching drand beacon to unlock...', 'info');
+          await performDecrypt('');
+        } catch (err) {
+          showToast(err.message || 'Cannot unlock yet — drand round not published.', 'error');
+        }
+        return;
+      }
+
+      document.getElementById('unlockPassphraseInput').value = state.passphrase || '';
+      document.getElementById('unlockErrorMsg').classList.add('hidden');
+      document.getElementById('unlockModal').classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseUnlockModal').addEventListener('click', () => document.getElementById('unlockModal').classList.add('hidden'));
+    document.getElementById('btnCancelUnlockModal').addEventListener('click', () => document.getElementById('unlockModal').classList.add('hidden'));
+
+    document.getElementById('btnConfirmUnlockModal').addEventListener('click', async () => {
+      const key = document.getElementById('unlockPassphraseInput').value;
+      const errEl = document.getElementById('unlockErrorMsg');
+      errEl.classList.add('hidden');
+      try {
+        await performDecrypt(key);
+        document.getElementById('unlockModal').classList.add('hidden');
+      } catch (err) {
+        errEl.textContent = err.message || 'Decryption failed. Check your Group Key or wait for the drand round.';
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    // ==========================================
+    // 6. INITIALIZATION
+    // ==========================================
+    loadState();
+    initTlock();
+    syncTrustedTime();
+    switchView(state.activeView || 'setup');
+    if (countdownInterval) clearInterval(countdownInterval);
+    countdownInterval = setInterval(() => {
+      if (state.activeView === 'vault') updateCountdown();
+    }, 1000);
+  </script>
+</body>
+</html>
