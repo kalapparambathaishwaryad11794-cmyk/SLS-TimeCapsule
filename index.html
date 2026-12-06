@@ -474,31 +474,60 @@
 
     async function initTlock() {
       const headerBadge = document.getElementById('tlockHeaderBadge');
+      if (headerBadge) {
+        headerBadge.textContent = 'Connecting...';
+      }
       try {
-        const bufMod = await import('https://cdn.jsdelivr.net/npm/buffer@6.0.3/+esm');
-        bufferLib = bufMod.Buffer;
-        if (typeof globalThis.Buffer === 'undefined') globalThis.Buffer = bufferLib;
-        if (typeof window.Buffer === 'undefined') window.Buffer = bufferLib;
-
-        let tl = null;
+        // Load Buffer polyfill from esm.sh or jsDelivr
+        let bufMod = null;
         try {
-          tl = await import('https://cdn.jsdelivr.net/npm/tlock-js@0.9.0/+esm');
-        } catch (err1) {
-          tl = await import('https://esm.sh/tlock-js@0.9.0');
+          bufMod = await import('https://esm.sh/buffer@6.0.3');
+        } catch (e) {
+          bufMod = await import('https://cdn.jsdelivr.net/npm/buffer@6.0.3/+esm');
         }
-        tlockLib = tl;
-        tlockReady = Boolean(tlockLib && tlockLib.timelockEncrypt && tlockLib.timelockDecrypt && tlockLib.mainnetClient);
-        if (tlockReady) {
-          headerBadge.textContent = 'Time-Lock Active';
-          headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        bufferLib = bufMod.Buffer || (bufMod.default && bufMod.default.Buffer);
+        if (bufferLib) {
+          if (typeof globalThis.Buffer === 'undefined') globalThis.Buffer = bufferLib;
+          if (typeof window.Buffer === 'undefined') window.Buffer = bufferLib;
+        }
+
+        // Load browser-bundled tlock-js (esm.sh ?bundle polyfills Node internals automatically)
+        const cdnUrls = [
+          'https://esm.sh/tlock-js@0.9.0?bundle',
+          'https://esm.sh/tlock-js@0.9.0',
+          'https://cdn.jsdelivr.net/npm/tlock-js@0.9.0/+esm'
+        ];
+        let tl = null;
+        for (const url of cdnUrls) {
+          try {
+            const mod = await import(url);
+            const candidate = (mod && mod.timelockEncrypt) ? mod : (mod && mod.default ? mod.default : null);
+            if (candidate && candidate.timelockEncrypt && candidate.timelockDecrypt && candidate.mainnetClient) {
+              tl = candidate;
+              break;
+            }
+          } catch (err) {
+            console.warn('CDN failed:', url, err);
+          }
+        }
+
+        if (tl) {
+          tlockLib = tl;
+          tlockReady = true;
+          if (headerBadge) {
+            headerBadge.textContent = 'Time-Lock Active';
+            headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          }
           return;
         }
       } catch (e) {
-        if (headerBadge) headerBadge.title = e && e.message ? e.message : 'drand unavailable';
+        console.warn('Time-lock init error:', e);
       }
       tlockReady = false;
-      headerBadge.textContent = 'Offline Key Mode';
-      headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      if (headerBadge) {
+        headerBadge.textContent = 'Offline Key Mode';
+        headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      }
     }
 
     const AesEngine = {
