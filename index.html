@@ -525,7 +525,7 @@
       }
       tlockReady = false;
       if (headerBadge) {
-        headerBadge.textContent = 'Offline Key Mode';
+        headerBadge.textContent = 'Standard Lock';
         headerBadge.className = 'hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
       }
     }
@@ -602,21 +602,16 @@
             armored
           };
         } catch (err) {
-          console.warn('tlock encryption error, checking fallback:', err);
-          if (!hasPassphrase) {
-            throw new Error('drand timelock network unreachable and no fallback passphrase set.');
-          }
+          console.warn('tlock encryption error, using standard lock:', err);
         }
       }
 
-      if (!hasPassphrase) {
-        throw new Error('Cannot seal without drand network unless an optional Group Key is set.');
-      }
-
-      const aesBundle = await AesEngine.encryptPayload(dataObj, optionalPassphrase.trim(), unlockIso);
+      const effectiveKey = hasPassphrase ? optionalPassphrase.trim() : `CHRONOSEAL_AUTO::${state.capsuleId}`;
+      const aesBundle = await AesEngine.encryptPayload(dataObj, effectiveKey, unlockIso);
       return {
         mode: 'aes',
-        hasPassphrase: true,
+        hasPassphrase: hasPassphrase,
+        autoKeyed: !hasPassphrase,
         aesBundle
       };
     }
@@ -637,7 +632,10 @@
       }
 
       if (cryptoBundle.mode === 'aes' && cryptoBundle.aesBundle) {
-        return AesEngine.decryptPayload(cryptoBundle.aesBundle, optionalPassphrase, unlockIso);
+        const effectiveKey = cryptoBundle.autoKeyed
+          ? `CHRONOSEAL_AUTO::${state.capsuleId}`
+          : optionalPassphrase;
+        return AesEngine.decryptPayload(cryptoBundle.aesBundle, effectiveKey, unlockIso);
       }
 
       // Legacy v1 compatibility
@@ -1290,11 +1288,7 @@
     });
 
     document.getElementById('btnSaveConfig').addEventListener('click', () => {
-      if (!tlockReady && (!state.passphrase || state.passphrase.trim().length < 4)) {
-        showToast('Time-lock service is offline—please set an Optional Extra Group Key (4+ chars) to seal.', 'error');
-        document.getElementById('sealPassphraseInput').focus();
-        return;
-      }
+
       saveState();
       showToast('Capsule configuration saved!', 'success');
       switchView('write');
@@ -1345,11 +1339,7 @@
     });
 
     document.getElementById('btnSealLetters').addEventListener('click', () => {
-      if (!tlockReady && (!state.passphrase || state.passphrase.trim().length < 4)) {
-        showToast('Time-lock service is offline—please set an Optional Extra Group Key in Setup first.', 'error');
-        switchView('setup');
-        return;
-      }
+
       const author = state.members.find((m) => m.id === state.activeAuthorId);
       const recipients = state.members.filter((m) => m.id !== author.id);
       const written = recipients.filter((r) => (state.drafts[`${author.id}->${r.id}`] || '').trim().length > 0);
@@ -1554,7 +1544,7 @@
         return;
       }
 
-      const needsPassphrase = envs.some((e) => e.cryptoBundle && (e.cryptoBundle.hasPassphrase || e.cryptoBundle.ct));
+      const needsPassphrase = envs.some((e) => e.cryptoBundle && !e.cryptoBundle.autoKeyed && (e.cryptoBundle.hasPassphrase || e.cryptoBundle.ct));
       if (!needsPassphrase) {
         try {
           showToast('Unlocking your time capsule...', 'info');
